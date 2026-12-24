@@ -1,0 +1,18 @@
+# Compiled applications
+*.exe
+*.dll
+*.pdb
+
+# Logs
+*.log
+
+# Build folders
+bin/
+obj/
+
+# Personal voice settings
+voice.txt
+
+# Visual Studio settings
+.vs/
+*.user
