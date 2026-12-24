@@ -23,9 +23,24 @@ rename the assistant and its wake phrase. Restart after editing the file.
 
 Build
 Exit the assistant, edit the .cs files, and double-click Build.bat.
-Keep Assistant.cs, AssistantMenu.cs, AssistantDisplay.cs, and Friday.ico
+Keep Assistant.cs, AssistantMenu.cs, AssistantDisplay.cs, AssistantApps.cs, and Friday.ico
 together. The build uses the Windows .NET Framework compiler.
 
-This version compiled successfully. The desktop display, microphone,
+The source compiles successfully. The desktop display, microphone,
 and startup shortcut have not been tested in your desktop session.
 An earlier executable was blocked in the available execution environment.
+
+Voice app commands
+Enable Listen for Hey Friday from the tray menu. Say "Hey Friday", wait
+for the reply, then say "open notepad" or "close notepad" within 15 seconds.
+You can also say "Hey Friday open notepad" in one phrase.
+Say "Hey Friday what can you do" to hear the configured app names.
+
+Edit apps.ini to change the available apps. Each line contains a spoken
+name, an executable name or full path, and the process name without .exe,
+for example notepad=notepad.exe|notepad. Restart after editing.
+Closing sends a normal window-close request. Apps may show a save prompt
+or decline the request. Calculator process names can vary by Windows version.
+
+The input wave follows recent microphone audio levels, with a noise floor.
+It is a visual approximation of loudness. No raw microphone audio is saved.

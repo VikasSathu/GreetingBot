@@ -81,7 +81,9 @@ public sealed class FridayContext : ApplicationContext
     private WaveDisplay waves;
     private ToolStripMenuItem wavesItem;
     private ToolStripMenuItem startupItem;
-    private volatile int audioLevel;
+    private readonly InputWaveHistory inputHistory = new InputWaveHistory();
+    private DesktopApps desktopApps;
+    private DateTime wakeUntil = DateTime.MinValue;
     private string Wake { get { return "hey " + assistant.ToLowerInvariant(); } }
 
     public FridayContext()
@@ -90,6 +92,7 @@ public sealed class FridayContext : ApplicationContext
         AssistantSettings settings = AssistantSettings.Load(folder);
         name = settings.OwnerName;
         assistant = settings.AssistantName;
+        desktopApps = new DesktopApps(folder);
         try
         {
             speech = new SpeechSynthesizer();
@@ -101,12 +104,22 @@ public sealed class FridayContext : ApplicationContext
         catch (Exception ex) { Log(ex.Message); }
 
         // Register new commands here. Add a spoken phrase to StartListening as well.
-        commands.Add(Wake, Greet);
+        commands.Add(Wake, ArmCommandListening);
         commands.Add(Wake + " i am back", Greet);
         commands.Add(Wake + " what time is it", delegate { Say("The time is " + DateTime.Now.ToString("h:mm tt") + "."); });
         commands.Add(Wake + " system status", delegate { Say("Your session is active."); });
         commands.Add(Wake + " what is the date", delegate { Say("Today is " + DateTime.Now.ToString("dddd, MMMM d") + "."); });
-        commands.Add("help", delegate { MessageBox.Show("Try: " + Wake + ", " + Wake + " I'm back, " + Wake + " what time is it, " + Wake + " system status, " + Wake + " what is the date.", assistant + " commands"); });
+        commands.Add(Wake + " what can you do", AnnounceApps);
+        foreach (DesktopApp app in desktopApps.All)
+        {
+            commands.Add("open " + app.Name, delegate { RunApp(app, true); });
+            commands.Add("close " + app.Name, delegate { RunApp(app, false); });
+            commands.Add(Wake + " open " + app.Name, delegate { RunApp(app, true); });
+            commands.Add(Wake + " close " + app.Name, delegate { RunApp(app, false); });
+        }
+        commands.Add("help", delegate { MessageBox.Show("Say " + Wake + ", then open or close an app.\nApps: " +
+            String.Join(", ", desktopApps.All.Select(a => a.Name).ToArray()) +
+            "\nAlso try: " + Wake + " I'm back, or " + Wake + " what time is it.", assistant + " commands"); });
         commands.Add("exit", delegate { ExitThread(); });
 
         ContextMenuStrip menu = new ContextMenuStrip();
@@ -203,13 +216,29 @@ public sealed class FridayContext : ApplicationContext
 
     private void ShowWaves()
     {
-        waves = new WaveDisplay(assistant, GetWaveState, delegate { return audioLevel; });
+        waves = new WaveDisplay(assistant, GetWaveState, inputHistory.GetLevels);
         waves.Show();
     }
     private string GetWaveState()
     {
         if (!muted && speech != null && speech.State == SynthesizerState.Speaking) return "Speaking";
+        if (listener != null && DateTime.UtcNow < wakeUntil) return "Ready";
         return listener != null ? "Listening" : "Standby";
+    }
+    private void ArmCommandListening()
+    {
+        if (listener == null) { Say("Voice listening is off. Enable it from the tray menu."); return; }
+        wakeUntil = DateTime.UtcNow.AddSeconds(15);
+        Say("Yes, " + name + "? I'm listening.");
+    }
+    private void AnnounceApps()
+    {
+        Say("I can open or close " + String.Join(", ", desktopApps.All.Select(a => a.Name).ToArray()) + ".");
+    }
+    private void RunApp(DesktopApp app, bool open)
+    {
+        wakeUntil = DateTime.MinValue;
+        Say(open ? desktopApps.Open(app) : desktopApps.Close(app));
     }
     private void SaveWaveSetting(bool enabled)
     {
@@ -267,9 +296,18 @@ public sealed class FridayContext : ApplicationContext
                 .OrderByDescending(r => r.Culture.TwoLetterISOLanguageName == "en").FirstOrDefault();
             if (info == null) throw new Exception("No Windows speech recognizer is installed.");
             listener = new SpeechRecognitionEngine(info);
-            Choices phrases = new Choices(Wake, Wake + " i am back", Wake + " I'm back",
+            List<string> spoken = new List<string> { Wake, Wake + " i am back", Wake + " I'm back",
                 "hey " + Wake + " i am back", "hey " + Wake + " I'm back",
-                Wake + " what time is it", Wake + " system status", Wake + " what is the date");
+                Wake + " what time is it", Wake + " system status", Wake + " what is the date",
+                Wake + " what can you do" };
+            foreach (DesktopApp app in desktopApps.All)
+            {
+                spoken.Add("open " + app.Name);
+                spoken.Add("close " + app.Name);
+                spoken.Add(Wake + " open " + app.Name);
+                spoken.Add(Wake + " close " + app.Name);
+            }
+            Choices phrases = new Choices(spoken.ToArray());
             GrammarBuilder builder = new GrammarBuilder();
             builder.Culture = info.Culture;
             builder.Append(phrases);
@@ -292,10 +330,16 @@ public sealed class FridayContext : ApplicationContext
     {
         if (e.Result.Confidence < 0.65f) return;
         string phrase = e.Result.Text;
-        Dispatch(delegate { if (listener != null) commands.Run(phrase); });
+        Dispatch(delegate {
+            if (listener == null || (speech != null && speech.State == SynthesizerState.Speaking)) return;
+            string normalized = AssistantCommands.Normalize(phrase);
+            if ((normalized.StartsWith("open ") || normalized.StartsWith("close ")) &&
+                DateTime.UtcNow >= wakeUntil) return;
+            commands.Run(phrase);
+        });
     }
     private void OnAudioLevel(object sender, AudioLevelUpdatedEventArgs e)
-    { audioLevel = e.AudioLevel; }
+    { inputHistory.Add(e.AudioLevel); }
     private void StopListening()
     {
         if (listener == null) return;
@@ -303,7 +347,8 @@ public sealed class FridayContext : ApplicationContext
         listener = null;
         old.SpeechRecognized -= OnRecognized;
         old.AudioLevelUpdated -= OnAudioLevel;
-        audioLevel = 0;
+        wakeUntil = DateTime.MinValue;
+        inputHistory.Clear();
         old.RecognizeAsyncCancel();
         old.Dispose();
         listenItem.Checked = false;
