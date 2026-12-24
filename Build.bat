@@ -15,7 +15,7 @@ if not exist "%SPEECH%" (
     exit /b 1
 )
 
-"%CSC%" /nologo /target:winexe /out:Assistant.exe /win32icon:Friday.ico /resource:Friday.ico,AssistantIcon.ico /reference:System.dll,System.Core.dll,System.Drawing.dll,System.Windows.Forms.dll /reference:"%SPEECH%" Assistant.cs AssistantMenu.cs
+"%CSC%" /nologo /target:winexe /out:Assistant.exe /win32icon:Friday.ico /resource:Friday.ico,AssistantIcon.ico /reference:System.dll,System.Core.dll,System.Drawing.dll,System.Windows.Forms.dll /reference:"%SPEECH%" Assistant.cs AssistantMenu.cs AssistantDisplay.cs
 
 if errorlevel 1 (
     echo Build failed. Review the errors above.
@@ -25,3 +25,4 @@ if errorlevel 1 (
     echo Assistant built successfully!
 )
 pause
+

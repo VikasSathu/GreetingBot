@@ -1,37 +1,31 @@
-﻿Desktop Assistant
+﻿Friday Desktop with waves
 
-Open Assistant.exe when your computer permits it to run.
-Right-click its custom icon near the clock for the dark menu.
+Open Assistant.exe from a permanent folder once your computer permits it.
+Right-click the assistant icon near the clock.
 
-Change the name
-1. Open properties.ini in Notepad.
-2. Change assistant_name=Friday to e.g. assistant_name=Nova.
-3. Save, exit the assistant from its tray menu, and reopen it.
-4. Say "Hey Nova, I'm back" after enabling voice listening.
-You can also change owner_name to your preferred greeting name.
+Start at Windows sign-in
+Select "Start at Windows sign-in". A check mark means the shortcut for
+this copy is enabled. Select it again to remove that shortcut.
+Move the folder only after disabling startup, then enable it again
+from the new location. Startup runs after you sign in.
 
-Menu
-- Say hello, enter a command, choose a voice, mute speech, or exit.
-- Enable Listen for Hey [name] to use the microphone. Listening is off
-  each time the app starts. English speech recognition requires a
-  compatible installed Windows speech recognizer and a microphone.
-- Available commands include time, date, and session status.
+Wave display
+A small animated panel appears at the bottom right of the primary screen.
+It shows Speaking, Listening, or Standby. It is designed to let clicks
+pass through. Use "Show wave display" in the tray menu to hide it.
+You can also set show_waves=false in properties.ini and restart.
 
-Icon
-The custom icon is embedded in the application. To replace the tray icon,
-place a valid .ico file named tray.ico beside Assistant.exe and restart.
-Friday.ico is the supplied icon. Friday-icon.png is a preview.
+Voice
+"Choose voice" selects an installed Windows voice. "Listen for Hey Friday"
+enables microphone recognition for the current session. Listening starts
+off each time the app opens. Change assistant_name in properties.ini to
+rename the assistant and its wake phrase. Restart after editing the file.
 
-The assistant greets you on startup, unlock, and resume while running.
-For automatic sign-in startup, use a Windows Startup shortcut to
-Assistant.exe if your device permits it.
+Build
+Exit the assistant, edit the .cs files, and double-click Build.bat.
+Keep Assistant.cs, AssistantMenu.cs, AssistantDisplay.cs, and Friday.ico
+together. The build uses the Windows .NET Framework compiler.
 
-Source
-Assistant.cs and AssistantMenu.cs contain the application and menu code.
-Build with .NET Framework csc.exe as a Windows app, referencing System,
-System.Core, System.Drawing, System.Windows.Forms and System.Speech.
-Embed Friday.ico as AssistantIcon.ico for the default tray icon.
-
-This version compiled successfully. The desktop menu, audio and microphone
-have not been tested on your desktop. An earlier build was blocked in the
-available execution environment.
+This version compiled successfully. The desktop display, microphone,
+and startup shortcut have not been tested in your desktop session.
+An earlier executable was blocked in the available execution environment.

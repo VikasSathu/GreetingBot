@@ -15,6 +15,7 @@ public sealed class AssistantSettings
 {
     public string AssistantName = "Friday";
     public string OwnerName = "Vikas";
+    public bool ShowWaves = true;
     public static AssistantSettings Load(string folder)
     {
         AssistantSettings settings = new AssistantSettings();
@@ -34,6 +35,9 @@ public sealed class AssistantSettings
                     settings.AssistantName = value;
                 if (key.Equals("owner_name", StringComparison.OrdinalIgnoreCase) && value.Length > 0)
                     settings.OwnerName = value;
+                bool enabled;
+                if (key.Equals("show_waves", StringComparison.OrdinalIgnoreCase) && Boolean.TryParse(value, out enabled))
+                    settings.ShowWaves = enabled;
             }
         }
         return settings;
@@ -74,6 +78,10 @@ public sealed class FridayContext : ApplicationContext
     private readonly string assistant;
     private Icon trayIcon;
     private ToolStripLabel statusLabel;
+    private WaveDisplay waves;
+    private ToolStripMenuItem wavesItem;
+    private ToolStripMenuItem startupItem;
+    private volatile int audioLevel;
     private string Wake { get { return "hey " + assistant.ToLowerInvariant(); } }
 
     public FridayContext()
@@ -146,6 +154,26 @@ public sealed class FridayContext : ApplicationContext
         ToolStripMenuItem mute = new ToolStripMenuItem("Mute voice");
         mute.Click += delegate { muted = !muted; mute.Checked = muted; if (muted && speech != null) speech.SpeakAsyncCancelAll(); };
         menu.Items.Add(mute);
+        wavesItem = new ToolStripMenuItem("Show wave display");
+        wavesItem.Checked = settings.ShowWaves;
+        wavesItem.Click += delegate {
+            if (waves != null) { waves.Close(); waves.Dispose(); waves = null; }
+            else ShowWaves();
+            wavesItem.Checked = waves != null;
+            SaveWaveSetting(wavesItem.Checked);
+        };
+        menu.Items.Add(wavesItem);
+        startupItem = new ToolStripMenuItem("Start at Windows sign-in");
+        startupItem.Click += delegate {
+            try
+            {
+                bool enable = !StartupShortcut.Enabled();
+                StartupShortcut.Set(enable);
+                startupItem.Checked = enable;
+            }
+            catch (Exception ex) { MessageBox.Show(ex.Message, assistant); }
+        };
+        menu.Items.Add(startupItem);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Exit", null, delegate { ExitThread(); });
         menu.Opening += delegate {
@@ -169,7 +197,31 @@ public sealed class FridayContext : ApplicationContext
         tray.DoubleClick += delegate { ShowCommands(); };
         SystemEvents.SessionSwitch += OnSessionSwitch;
         SystemEvents.PowerModeChanged += OnPowerMode;
+        if (settings.ShowWaves) ShowWaves();
         Welcome();
+    }
+
+    private void ShowWaves()
+    {
+        waves = new WaveDisplay(assistant, GetWaveState, delegate { return audioLevel; });
+        waves.Show();
+    }
+    private string GetWaveState()
+    {
+        if (!muted && speech != null && speech.State == SynthesizerState.Speaking) return "Speaking";
+        return listener != null ? "Listening" : "Standby";
+    }
+    private void SaveWaveSetting(bool enabled)
+    {
+        try
+        {
+            string file = Path.Combine(folder, "properties.ini");
+            List<string> lines = File.Exists(file) ? File.ReadAllLines(file).ToList() : new List<string>();
+            lines.RemoveAll(line => line.TrimStart().StartsWith("show_waves=", StringComparison.OrdinalIgnoreCase));
+            lines.Add("show_waves=" + enabled.ToString().ToLowerInvariant());
+            File.WriteAllLines(file, lines.ToArray());
+        }
+        catch (Exception ex) { Log(ex.Message); }
     }
 
     private void Log(string message)
@@ -224,6 +276,7 @@ public sealed class FridayContext : ApplicationContext
             listener.LoadGrammar(new Grammar(builder));
             listener.SetInputToDefaultAudioDevice();
             listener.SpeechRecognized += OnRecognized;
+            listener.AudioLevelUpdated += OnAudioLevel;
             listener.RecognizeAsync(RecognizeMode.Multiple);
             listenItem.Checked = true;
             Say("Voice listening enabled.");
@@ -241,12 +294,16 @@ public sealed class FridayContext : ApplicationContext
         string phrase = e.Result.Text;
         Dispatch(delegate { if (listener != null) commands.Run(phrase); });
     }
+    private void OnAudioLevel(object sender, AudioLevelUpdatedEventArgs e)
+    { audioLevel = e.AudioLevel; }
     private void StopListening()
     {
         if (listener == null) return;
         SpeechRecognitionEngine old = listener;
         listener = null;
         old.SpeechRecognized -= OnRecognized;
+        old.AudioLevelUpdated -= OnAudioLevel;
+        audioLevel = 0;
         old.RecognizeAsyncCancel();
         old.Dispose();
         listenItem.Checked = false;
@@ -289,6 +346,7 @@ public sealed class FridayContext : ApplicationContext
         SystemEvents.SessionSwitch -= OnSessionSwitch;
         SystemEvents.PowerModeChanged -= OnPowerMode;
         StopListening();
+        if (waves != null) { waves.Close(); waves.Dispose(); waves = null; }
         tray.Visible = false;
         tray.Dispose();
         if (trayIcon != null) trayIcon.Dispose();
